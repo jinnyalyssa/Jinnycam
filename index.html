@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Digicam</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #000; color: #fff;
+    font-family: Helvetica, 'Helvetica Neue', Arial, sans-serif; overflow: hidden; }
+  #app { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  #stage { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; background: #000; overflow: hidden; }
+  #frame { position: relative; overflow: hidden; background: #111; }
+  #frame.portrait { aspect-ratio: 3 / 4; height: 100%; max-width: 100%; }
+  #frame.landscape { aspect-ratio: 4 / 3; width: 100%; max-height: 100%; }
+  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .stamp { position: absolute; bottom: 3%; font-size: 2.6vmin; letter-spacing: 0.28em;
+    color: #fff; text-shadow: 0 0 2px rgba(0,0,0,.4); pointer-events: none; }
+  #stampL { left: 4%; }
+  #stampR { right: 4%; }
+  #controls { padding: 10px 0 max(18px, env(safe-area-inset-bottom)); background: #000; }
+  #filters { display: flex; gap: 8px; overflow-x: auto; padding: 4px 14px 12px; scrollbar-width: none; }
+  #filters::-webkit-scrollbar { display: none; }
+  .chip { flex: 0 0 auto; padding: 8px 14px; border-radius: 999px; border: 1px solid #444;
+    background: #1a1a1a; color: #ddd; font-size: 13px; letter-spacing: .08em; }
+  .chip.on { background: #fff; color: #000; border-color: #fff; }
+  #row { display: flex; align-items: center; justify-content: space-around; padding: 0 20px; }
+  #shutter { width: 74px; height: 74px; border-radius: 50%; border: 4px solid #fff; background: #fff;
+    box-shadow: inset 0 0 0 4px #000; }
+  #shutter:active { transform: scale(.94); }
+  .side { width: 64px; height: 44px; border-radius: 10px; border: 1px solid #444; background: #1a1a1a;
+    color: #fff; font-size: 12px; letter-spacing: .08em; }
+  #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .25s; }
+  #msg { position: absolute; top: 14px; left: 0; right: 0; text-align: center; font-size: 13px; opacity: 0; transition: opacity .3s; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <div id="frame" class="portrait">
+      <video id="video" autoplay playsinline muted></video>
+      <div class="stamp" id="stampL">Jinny.Alyssa</div>
+      <div class="stamp" id="stampR"></div>
+      <div id="flash"></div>
+    </div>
+    <div id="msg"></div>
+  </div>
+  <div id="controls">
+    <div id="filters"></div>
+    <div id="row">
+      <button class="side" id="orient">PORTRAIT</button>
+      <button id="shutter" aria-label="Take photo"></button>
+      <button class="side" id="flip">FLIP</button>
+    </div>
+  </div>
+</div>
+<canvas id="canvas" style="display:none"></canvas>
+
+<script>
+const video = document.getElementById('video');
+const frame = document.getElementById('frame');
+const canvas = document.getElementById('canvas');
+const msg = document.getElementById('msg');
+let facing = 'environment';
+let orientation = 'portrait';
+let stream = null;
+
+// Each filter: css filter for the live preview and the saved photo,
+// plus optional extras (grain, vignette, tint, booth strip).
+const FILTERS = [
+  { name: 'DIGICAM', css: 'contrast(1.08) saturate(1.12) brightness(1.05) sepia(.06)', grain: .10, vignette: .18, soft: .4 },
+  { name: 'VIVID',   css: 'contrast(1.2) saturate(1.7) brightness(1.06)', grain: .06, vignette: .12, soft: .2 },
+  { name: 'FADED',   css: 'contrast(.88) saturate(.6) brightness(1.1) sepia(.12)', grain: .12, vignette: .15, soft: .5, lift: .06 },
+  { name: 'MONO',    css: 'grayscale(1) contrast(1.25) brightness(1.04)', grain: .16, vignette: .22, soft: .3 },
+  { name: 'WARM',    css: 'contrast(1.05) saturate(1.2) sepia(.28) hue-rotate(-8deg) brightness(1.05)', grain: .10, vignette: .2, soft: .4 },
+  { name: 'COOL',    css: 'contrast(1.05) saturate(.9) hue-rotate(12deg) brightness(1.04)', grain: .10, vignette: .2, soft: .4, tint: 'rgba(80,130,200,.10)' },
+  { name: 'BOOTH',   css: 'grayscale(.85) contrast(1.45) brightness(1.12) sepia(.18)', grain: .2, vignette: .32, soft: .6, flashHot: true }
+];
+let current = 0;
+
+const filtersEl = document.getElementById('filters');
+FILTERS.forEach((f, i) => {
+  const b = document.createElement('button');
+  b.className = 'chip' + (i === 0 ? ' on' : '');
+  b.textContent = f.name;
+  b.onclick = () => { current = i; [...filtersEl.children].forEach((c, j) => c.classList.toggle('on', j === i)); applyPreview(); };
+  filtersEl.appendChild(b);
+});
+
+function applyPreview() { video.style.filter = FILTERS[current].css; }
+
+function dateText() {
+  const d = new Date();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return mm + '.' + dd + '.' + String(d.getFullYear()).slice(2);
+}
+function refreshStamp() { document.getElementById('stampR').textContent = dateText(); }
+
+async function startCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+    video.srcObject = stream;
+    video.style.transform = facing === 'user' ? 'scaleX(-1)' : 'none';
+    applyPreview();
+  } catch (e) { toast('Camera blocked. Allow camera access in your browser settings.'); }
+}
+
+function toast(t) { msg.textContent = t; msg.style.opacity = 1; setTimeout(() => msg.style.opacity = 0, 2600); }
+
+document.getElementById('orient').onclick = (e) => {
+  orientation = orientation === 'portrait' ? 'landscape' : 'portrait';
+  frame.className = orientation;
+  e.target.textContent = orientation.toUpperCase();
+};
+document.getElementById('flip').onclick = () => { facing = facing === 'user' ? 'environment' : 'user'; startCamera(); };
+
+function noise(ctx, w, h, amount) {
+  const img = ctx.getImageData(0, 0, w, h); const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (Math.random() - .5) * 255 * amount;
+    d[i] += n; d[i+1] += n; d[i+2] += n;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function capture() {
+  const f = FILTERS[current];
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw) return;
+  const ratio = orientation === 'portrait' ? 3 / 4 : 4 / 3;
+  // crop the video to the chosen ratio
+  let sw = vw, sh = vw / ratio;
+  if (sh > vh) { sh = vh; sw = vh * ratio; }
+  const sx = (vw - sw) / 2, sy = (vh - sh) / 2;
+  // digicam sensors were small: output around 1600 px on the long side
+  const long = 1600;
+  const W = orientation === 'portrait' ? Math.round(long * 3 / 4) : long;
+  const H = orientation === 'portrait' ? long : Math.round(long * 3 / 4);
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  // soften slightly by drawing small then large
+  ctx.save();
+  if (facing === 'user') { ctx.translate(W, 0); ctx.scale(-1, 1); }
+  ctx.filter = f.css;
+  ctx.imageSmoothingQuality = 'high';
+  const sf = 1 - (f.soft || 0) * .35;
+  const tmp = document.createElement('canvas'); tmp.width = W * sf; tmp.height = H * sf;
+  tmp.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, tmp.width, tmp.height);
+  ctx.drawImage(tmp, 0, 0, W, H);
+  ctx.restore();
+  ctx.filter = 'none';
+
+  if (f.lift) { ctx.fillStyle = 'rgba(255,255,255,' + f.lift + ')'; ctx.fillRect(0, 0, W, H); }
+  if (f.tint) { ctx.fillStyle = f.tint; ctx.fillRect(0, 0, W, H); }
+
+  // vignette
+  const g = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*.35, W/2, H/2, Math.max(W,H)*.75);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,' + (f.vignette || 0) + ')');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  // on-camera flash look for the booth filter: bright centre, hard falloff
+  if (f.flashHot) {
+    const fg = ctx.createRadialGradient(W/2, H*.45, 0, W/2, H*.45, Math.max(W,H)*.6);
+    fg.addColorStop(0, 'rgba(255,255,255,.18)'); fg.addColorStop(1, 'rgba(0,0,0,.25)');
+    ctx.fillStyle = fg; ctx.fillRect(0, 0, W, H);
+  }
+
+  noise(ctx, W, H, f.grain || 0);
+
+  // stamps, small and clean, wide letter spacing
+  const size = Math.round(Math.min(W, H) * 0.026);
+  ctx.font = size + 'px Helvetica, "Helvetica Neue", Arial, sans-serif';
+  ctx.fillStyle = '#fff';
+  ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 2;
+  ctx.textBaseline = 'alphabetic';
+  ctx.letterSpacing = (size * 0.28) + 'px';
+  const padX = W * 0.04, padY = H * 0.03;
+  ctx.textAlign = 'left';
+  ctx.fillText('Jinny.Alyssa', padX, H - padY);
+  ctx.textAlign = 'right';
+  ctx.fillText(dateText(), W - padX + size * 0.28, H - padY);
+
+  // flash animation
+  const fl = document.getElementById('flash'); fl.style.opacity = .85; setTimeout(() => fl.style.opacity = 0, 80);
+
+  canvas.toBlob(async (blob) => {
+    const name = 'digicam-' + Date.now() + '.jpg';
+    const file = new File([blob], name, { type: 'image/jpeg' });
+    // iPhone and modern Android: share sheet, tap Save Image
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && /iPhone|iPad/.test(navigator.userAgent)) {
+      try { await navigator.share({ files: [file] }); toast('Saved'); return; } catch (e) { /* cancelled, fall through */ }
+    }
+    // everything else: straight download into the gallery
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('Saved');
+  }, 'image/jpeg', 0.92);
+}
+
+document.getElementById('shutter').onclick = capture;
+refreshStamp();
+startCamera();
+</script>
+</body>
+</html>
