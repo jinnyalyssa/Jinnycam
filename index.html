@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Digicam</title>
+<title>Jinny Cam</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: #000; color: #fff;
@@ -40,7 +40,7 @@
   <div id="stage">
     <div id="frame" class="portrait">
       <video id="video" autoplay playsinline muted></video>
-      <div class="stamp" id="stampL">Jinny.Alyssa</div>
+      <div class="stamp" id="stampL">JA</div>
       <div class="stamp" id="stampR"></div>
       <div id="flash"></div>
     </div>
@@ -67,15 +67,16 @@ let orientation = 'portrait';
 let stream = null;
 
 // Each filter: css filter for the live preview and the saved photo,
-// plus optional extras (grain, vignette, tint, booth strip).
+// plus optional extras (grain, vignette, tint, lift, soften).
+// The first is the early 2000s digicam look; the rest are Fujifilm-style.
 const FILTERS = [
-  { name: 'DIGICAM', css: 'contrast(1.08) saturate(1.12) brightness(1.05) sepia(.06)', grain: .10, vignette: .18, soft: .4 },
-  { name: 'VIVID',   css: 'contrast(1.2) saturate(1.7) brightness(1.06)', grain: .06, vignette: .12, soft: .2 },
-  { name: 'FADED',   css: 'contrast(.88) saturate(.6) brightness(1.1) sepia(.12)', grain: .12, vignette: .15, soft: .5, lift: .06 },
-  { name: 'MONO',    css: 'grayscale(1) contrast(1.25) brightness(1.04)', grain: .16, vignette: .22, soft: .3 },
-  { name: 'WARM',    css: 'contrast(1.05) saturate(1.2) sepia(.28) hue-rotate(-8deg) brightness(1.05)', grain: .10, vignette: .2, soft: .4 },
-  { name: 'COOL',    css: 'contrast(1.05) saturate(.9) hue-rotate(12deg) brightness(1.04)', grain: .10, vignette: .2, soft: .4, tint: 'rgba(80,130,200,.10)' },
-  { name: 'BOOTH',   css: 'grayscale(.85) contrast(1.45) brightness(1.12) sepia(.18)', grain: .2, vignette: .32, soft: .6, flashHot: true }
+  { name: 'DIGICAM',        css: 'contrast(1.08) saturate(1.12) brightness(1.05) sepia(.06)', grain: .10, vignette: .18, soft: .4 },
+  { name: 'VELVIA',         css: 'contrast(1.25) saturate(1.85) brightness(1.04) hue-rotate(-4deg)', grain: .05, vignette: .14, soft: .15 },
+  { name: 'PROVIA',         css: 'contrast(1.08) saturate(1.1) brightness(1.04)', grain: .05, vignette: .10, soft: .15 },
+  { name: 'CLASSIC CHROME', css: 'contrast(1.12) saturate(.68) brightness(1.02) sepia(.14) hue-rotate(-6deg)', grain: .10, vignette: .22, soft: .3, tint: 'rgba(30,60,80,.06)' },
+  { name: 'SUPERIA',        css: 'contrast(1.08) saturate(1.2) sepia(.22) hue-rotate(-10deg) brightness(1.05)', grain: .13, vignette: .2, soft: .35, tint: 'rgba(40,160,110,.05)' },
+  { name: 'ACROS',          css: 'grayscale(1) contrast(1.35) brightness(1.03)', grain: .17, vignette: .25, soft: .2 },
+  { name: 'BOOTH',          css: 'grayscale(.85) contrast(1.45) brightness(1.12) sepia(.18)', grain: .2, vignette: .32, soft: .6, flashHot: true }
 ];
 let current = 0;
 
@@ -181,7 +182,7 @@ function capture() {
   ctx.letterSpacing = (size * 0.28) + 'px';
   const padX = W * 0.04, padY = H * 0.03;
   ctx.textAlign = 'left';
-  ctx.fillText('Jinny.Alyssa', padX, H - padY);
+  ctx.fillText('JA', padX, H - padY);
   ctx.textAlign = 'right';
   ctx.fillText(dateText(), W - padX + size * 0.28, H - padY);
 
@@ -189,7 +190,7 @@ function capture() {
   const fl = document.getElementById('flash'); fl.style.opacity = .85; setTimeout(() => fl.style.opacity = 0, 80);
 
   canvas.toBlob(async (blob) => {
-    const name = 'digicam-' + Date.now() + '.jpg';
+    const name = 'jinnycam-' + Date.now() + '.jpg';
     const file = new File([blob], name, { type: 'image/jpeg' });
     // iPhone and modern Android: share sheet, tap Save Image
     if (navigator.canShare && navigator.canShare({ files: [file] }) && /iPhone|iPad/.test(navigator.userAgent)) {
