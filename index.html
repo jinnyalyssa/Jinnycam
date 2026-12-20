@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Jinny Cam</title>
- <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: #000; color: #fff;
@@ -16,58 +16,88 @@
   #frame.portrait { aspect-ratio: 3 / 4; height: 100%; max-width: 100%; }
   #frame.landscape { aspect-ratio: 4 / 3; width: 100%; max-height: 100%; }
   video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .stamp { position: absolute; bottom: 3%; font-size: 2.6vmin; letter-spacing: 0.28em;
+  #stamp { position: absolute; bottom: 3%; right: 4%; font-size: 1.8vmin; letter-spacing: 0.28em;
     color: #fff; text-shadow: 0 0 2px rgba(0,0,0,.4); pointer-events: none; }
-  #stampL { left: 4%; }
-  #stampR { right: 4%; }
+  #grid { position: absolute; inset: 0; pointer-events: none; display: none; }
+  #grid.on { display: block; }
+  #grid i { position: absolute; background: rgba(255,255,255,.45); }
+  #grid .v { top: 0; bottom: 0; width: 1px; }
+  #grid .h { left: 0; right: 0; height: 1px; }
+  #grid .cx { left: 50%; top: 50%; width: 18px; height: 1px; transform: translate(-50%,-50%); background: rgba(255,255,255,.9); }
+  #grid .cy { left: 50%; top: 50%; width: 1px; height: 18px; transform: translate(-50%,-50%); background: rgba(255,255,255,.9); }
+  .tool { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); left: 12px; z-index: 5;
+    padding: 6px 10px; font-size: 10px; letter-spacing: .1em; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,.5); background: rgba(0,0,0,.45); color: #fff; }
+  .tool.on { background: #fff; color: #000; }
+  #rectime { position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: 12px; z-index: 5; display: none;
+    font-size: 12px; letter-spacing: .1em; background: rgba(0,0,0,.5); padding: 5px 10px; border-radius: 999px; }
+  #rectime::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #f33; margin-right: 6px; }
   #controls { padding: 10px 0 max(18px, env(safe-area-inset-bottom)); background: #000; }
   #filters { display: flex; gap: 8px; overflow-x: auto; padding: 4px 14px 12px; scrollbar-width: none; }
   #filters::-webkit-scrollbar { display: none; }
   .chip { flex: 0 0 auto; padding: 8px 14px; border-radius: 999px; border: 1px solid #444;
     background: #1a1a1a; color: #ddd; font-size: 13px; letter-spacing: .08em; }
   .chip.on { background: #fff; color: #000; border-color: #fff; }
+  #modes { display: flex; justify-content: center; gap: 6px; padding-bottom: 10px; }
+  .seg { padding: 6px 14px; border-radius: 999px; border: 1px solid #444; background: #1a1a1a; color: #ddd;
+    font-size: 11px; letter-spacing: .12em; }
+  .seg.on { background: #fff; color: #000; border-color: #fff; }
   #row { display: flex; align-items: center; justify-content: space-around; padding: 0 20px; }
   #shutter { width: 74px; height: 74px; border-radius: 50%; border: 4px solid #fff; background: #fff;
     box-shadow: inset 0 0 0 4px #000; }
+  #shutter.video { background: #e53935; }
+  #shutter.rec { background: #e53935; border-radius: 22px; }
   #shutter:active { transform: scale(.94); }
-  .side { width: 64px; height: 44px; border-radius: 10px; border: 1px solid #444; background: #1a1a1a;
-    color: #fff; font-size: 12px; letter-spacing: .08em; }
+  .side { min-width: 78px; height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid #444;
+    background: #1a1a1a; color: #fff; font-size: 9px; letter-spacing: .06em; white-space: nowrap; }
+  button:disabled { opacity: .35; }
   #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .25s; }
-  #msg { position: absolute; top: 14px; left: 0; right: 0; text-align: center; font-size: 13px; opacity: 0; transition: opacity .3s; }
+  #msg { position: absolute; top: calc(54px + env(safe-area-inset-top, 0px)); left: 0; right: 0; z-index: 5; text-align: center;
+    font-size: 13px; opacity: 0; transition: opacity .3s; pointer-events: none; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
 </style>
 </head>
 <body>
 <div id="app">
   <div id="stage">
+    <button class="tool on" id="gridBtn">GRID</button>
+    <div id="rectime">0:00</div>
     <div id="frame" class="portrait">
       <video id="video" autoplay playsinline muted></video>
-      <div class="stamp" id="stampL">JA</div>
-      <div class="stamp" id="stampR"></div>
+      <div id="grid" class="on">
+        <i class="v" style="left:33.333%"></i><i class="v" style="left:66.666%"></i>
+        <i class="h" style="top:33.333%"></i><i class="h" style="top:66.666%"></i>
+        <i class="cx"></i><i class="cy"></i>
+      </div>
+      <div id="stamp"></div>
       <div id="flash"></div>
     </div>
     <div id="msg"></div>
   </div>
   <div id="controls">
     <div id="filters"></div>
+    <div id="modes">
+      <button class="seg on" id="mPhoto">PHOTO</button>
+      <button class="seg" id="mVideo">VIDEO</button>
+    </div>
     <div id="row">
       <button class="side" id="orient">PORTRAIT</button>
-      <button id="shutter" aria-label="Take photo"></button>
+      <button id="shutter" aria-label="Shutter"></button>
       <button class="side" id="flip">FLIP</button>
     </div>
   </div>
 </div>
-<canvas id="canvas" style="display:none"></canvas>
+<canvas id="canvas" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:0;pointer-events:none"></canvas>
 
 <script>
-const video = document.getElementById('video');
-const frame = document.getElementById('frame');
-const canvas = document.getElementById('canvas');
-const msg = document.getElementById('msg');
-let facing = 'environment';
-let orientation = 'portrait';
-let stream = null;
+const $ = id => document.getElementById(id);
+const video = $('video'), frame = $('frame'), canvas = $('canvas'), msg = $('msg'), shutter = $('shutter');
+const ctx = canvas.getContext('2d', { willReadFrequently: true });
+const tmp = document.createElement('canvas');
+const tctx = tmp.getContext('2d');
+let facing = 'environment', orientation = 'portrait', mode = 'photo', stream = null;
+let recording = false, recorder = null, chunks = [], recMime = '', rafId = 0, timerId = 0, recStart = 0;
 
-// Each filter: css filter for the live preview and the saved photo,
+// Each filter: css string (used for the live preview and converted to pixel maths for saving),
 // plus optional extras (grain, vignette, tint, lift, soften).
 // The first is the early 2000s digicam look; the rest are Fujifilm-style.
 const FILTERS = [
@@ -81,7 +111,39 @@ const FILTERS = [
 ];
 let current = 0;
 
-const filtersEl = document.getElementById('filters');
+// Turn a css filter string into one colour matrix so photos and videos
+// look the same on every phone, including iPhone.
+function parseFilter(css) {
+  return css.split(')').map(s => s.trim()).filter(Boolean).map(s => {
+    const i = s.indexOf('(');
+    return [s.slice(0, i).trim(), parseFloat(s.slice(i + 1))];
+  });
+}
+function buildMatrix(css) {
+  let M = [1,0,0,0, 0,1,0,0, 0,0,1,0];
+  const mul = S => {
+    const R = [];
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++)
+      R.push(S[r*4]*M[c] + S[r*4+1]*M[4+c] + S[r*4+2]*M[8+c] + (c === 3 ? S[r*4+3] : 0));
+    M = R;
+  };
+  for (const [n, v] of parseFilter(css)) {
+    if (n === 'grayscale') { const a = 1 - v;
+      mul([.2126+.7874*a,.7152-.7152*a,.0722-.0722*a,0, .2126-.2126*a,.7152+.2848*a,.0722-.0722*a,0, .2126-.2126*a,.7152-.7152*a,.0722+.9278*a,0]); }
+    else if (n === 'sepia') { const a = 1 - v;
+      mul([.393+.607*a,.769-.769*a,.189-.189*a,0, .349-.349*a,.686+.314*a,.168-.168*a,0, .272-.272*a,.534-.534*a,.131+.869*a,0]); }
+    else if (n === 'saturate') { const s = v;
+      mul([.213+.787*s,.715-.715*s,.072-.072*s,0, .213-.213*s,.715+.285*s,.072-.072*s,0, .213-.213*s,.715-.715*s,.072+.928*s,0]); }
+    else if (n === 'hue-rotate') { const t = v * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+      mul([.213+c*.787-s*.213,.715-c*.715-s*.715,.072-c*.072+s*.928,0, .213-c*.213+s*.143,.715+c*.285+s*.140,.072-c*.072-s*.283,0, .213-c*.213-s*.787,.715-c*.715+s*.715,.072+c*.928+s*.072,0]); }
+    else if (n === 'brightness') { mul([v,0,0,0, 0,v,0,0, 0,0,v,0]); }
+    else if (n === 'contrast') { const o = 255 * (.5 - .5 * v); mul([v,0,0,o, 0,v,0,o, 0,0,v,o]); }
+  }
+  return M;
+}
+FILTERS.forEach(f => f.M = buildMatrix(f.css));
+
+const filtersEl = $('filters');
 FILTERS.forEach((f, i) => {
   const b = document.createElement('button');
   b.className = 'chip' + (i === 0 ? ' on' : '');
@@ -98,64 +160,58 @@ function dateText() {
   const dd = String(d.getDate()).padStart(2, '0');
   return mm + '.' + dd + '.' + String(d.getFullYear()).slice(2);
 }
-function refreshStamp() { document.getElementById('stampR').textContent = dateText(); }
-
-async function startCamera() {
-  if (stream) stream.getTracks().forEach(t => t.stop());
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
-    video.srcObject = stream;
-    video.style.transform = facing === 'user' ? 'scaleX(-1)' : 'none';
-    applyPreview();
-  } catch (e) { toast('Camera blocked. Allow camera access in your browser settings.'); }
-}
 
 function toast(t) { msg.textContent = t; msg.style.opacity = 1; setTimeout(() => msg.style.opacity = 0, 2600); }
 
-document.getElementById('orient').onclick = (e) => {
-  orientation = orientation === 'portrait' ? 'landscape' : 'portrait';
-  frame.className = orientation;
-  e.target.textContent = orientation.toUpperCase();
-};
-document.getElementById('flip').onclick = () => { facing = facing === 'user' ? 'environment' : 'user'; startCamera(); };
+async function startCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  const base = { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1440 } };
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: base, audio: mode === 'video' });
+  } catch (e) {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: base, audio: false });
+      if (mode === 'video') toast('Mic blocked, recording without sound');
+    } catch (e2) { toast('Camera blocked. Allow camera access in your browser settings.'); return; }
+  }
+  video.srcObject = stream;
+  video.style.transform = facing === 'user' ? 'scaleX(-1)' : 'none';
+  applyPreview();
+}
 
-function noise(ctx, w, h, amount) {
-  const img = ctx.getImageData(0, 0, w, h); const d = img.data;
+// Draws one finished frame (look, grain, vignette, date) onto the canvas.
+function pixelPass(W, H, M, grain) {
+  const img = ctx.getImageData(0, 0, W, H), d = img.data, g = grain * 255;
+  const [a0,a1,a2,a3,b0,b1,b2,b3,c0,c1,c2,c3] = M;
   for (let i = 0; i < d.length; i += 4) {
-    const n = (Math.random() - .5) * 255 * amount;
-    d[i] += n; d[i+1] += n; d[i+2] += n;
+    const r = d[i], gr = d[i+1], b = d[i+2], n = g ? (Math.random() - .5) * g : 0;
+    d[i]   = a0*r + a1*gr + a2*b + a3 + n;
+    d[i+1] = b0*r + b1*gr + b2*b + b3 + n;
+    d[i+2] = c0*r + c1*gr + c2*b + c3 + n;
   }
   ctx.putImageData(img, 0, 0);
 }
 
-function capture() {
-  const f = FILTERS[current];
-  const vw = video.videoWidth, vh = video.videoHeight;
+function renderLook(W, H) {
+  const f = FILTERS[current], vw = video.videoWidth, vh = video.videoHeight;
   if (!vw) return;
-  const ratio = orientation === 'portrait' ? 3 / 4 : 4 / 3;
-  // crop the video to the chosen ratio
+  const ratio = W / H;
   let sw = vw, sh = vw / ratio;
   if (sh > vh) { sh = vh; sw = vh * ratio; }
   const sx = (vw - sw) / 2, sy = (vh - sh) / 2;
-  // digicam sensors were small: output around 1600 px on the long side
-  const long = 1600;
-  const W = orientation === 'portrait' ? Math.round(long * 3 / 4) : long;
-  const H = orientation === 'portrait' ? long : Math.round(long * 3 / 4);
-  canvas.width = W; canvas.height = H;
-  const ctx = canvas.getContext('2d');
 
   // soften slightly by drawing small then large
+  const sf = 1 - (f.soft || 0) * .35, tw = Math.round(W * sf), th = Math.round(H * sf);
+  if (tmp.width !== tw || tmp.height !== th) { tmp.width = tw; tmp.height = th; }
+  tctx.drawImage(video, sx, sy, sw, sh, 0, 0, tw, th);
   ctx.save();
   if (facing === 'user') { ctx.translate(W, 0); ctx.scale(-1, 1); }
-  ctx.filter = f.css;
+  ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  const sf = 1 - (f.soft || 0) * .35;
-  const tmp = document.createElement('canvas'); tmp.width = W * sf; tmp.height = H * sf;
-  tmp.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, tmp.width, tmp.height);
   ctx.drawImage(tmp, 0, 0, W, H);
   ctx.restore();
-  ctx.filter = 'none';
+
+  pixelPass(W, H, f.M, f.grain || 0);
 
   if (f.lift) { ctx.fillStyle = 'rgba(255,255,255,' + f.lift + ')'; ctx.fillRect(0, 0, W, H); }
   if (f.tint) { ctx.fillStyle = f.tint; ctx.fillRect(0, 0, W, H); }
@@ -172,41 +228,121 @@ function capture() {
     ctx.fillStyle = fg; ctx.fillRect(0, 0, W, H);
   }
 
-  noise(ctx, W, H, f.grain || 0);
-
-  // stamps, small and clean, wide letter spacing
-  const size = Math.round(Math.min(W, H) * 0.026);
+  // date stamp: small, white, wide letter spacing, bottom right
+  const size = Math.round(Math.min(W, H) * 0.018), sp = size * 0.28;
+  ctx.save();
   ctx.font = size + 'px Helvetica, "Helvetica Neue", Arial, sans-serif';
   ctx.fillStyle = '#fff';
   ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 2;
-  ctx.textBaseline = 'alphabetic';
-  ctx.letterSpacing = (size * 0.28) + 'px';
-  const padX = W * 0.04, padY = H * 0.03;
-  ctx.textAlign = 'left';
-  ctx.fillText('JA', padX, H - padY);
-  ctx.textAlign = 'right';
-  ctx.fillText(dateText(), W - padX + size * 0.28, H - padY);
-
-  // flash animation
-  const fl = document.getElementById('flash'); fl.style.opacity = .85; setTimeout(() => fl.style.opacity = 0, 80);
-
-  canvas.toBlob(async (blob) => {
-    const name = 'jinnycam-' + Date.now() + '.jpg';
-    const file = new File([blob], name, { type: 'image/jpeg' });
-    // iPhone and modern Android: share sheet, tap Save Image
-    if (navigator.canShare && navigator.canShare({ files: [file] }) && /iPhone|iPad/.test(navigator.userAgent)) {
-      try { await navigator.share({ files: [file] }); toast('Saved'); return; } catch (e) { /* cancelled, fall through */ }
-    }
-    // everything else: straight download into the gallery
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    toast('Saved');
-  }, 'image/jpeg', 0.92);
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  const chars = [...dateText()], ws = chars.map(ch => ctx.measureText(ch).width);
+  const total = ws.reduce((a, b) => a + b, 0) + sp * (chars.length - 1);
+  let x = W - W * 0.04 - total;
+  const y = H - H * 0.03;
+  chars.forEach((ch, i) => { ctx.fillText(ch, x, y); x += ws[i] + sp; });
+  ctx.restore();
 }
 
-document.getElementById('shutter').onclick = capture;
-refreshStamp();
+async function saveBlob(blob, name, type) {
+  const file = new File([blob], name, { type });
+  // iPhone: share sheet, tap Save Image / Save Video
+  if (navigator.canShare && navigator.canShare({ files: [file] }) && /iPhone|iPad/.test(navigator.userAgent)) {
+    try { await navigator.share({ files: [file] }); toast('Saved'); return; }
+    catch (e) { if (e && e.name === 'AbortError') { toast('Not saved'); return; } }
+  }
+  // everything else: straight download into the gallery
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('Saved');
+}
+
+function capture() {
+  if (!video.videoWidth) return;
+  const long = 1600;
+  const W = orientation === 'portrait' ? Math.round(long * 3 / 4) : long;
+  const H = orientation === 'portrait' ? long : Math.round(long * 3 / 4);
+  canvas.width = W; canvas.height = H;
+  renderLook(W, H);
+  const fl = $('flash'); fl.style.opacity = .85; setTimeout(() => fl.style.opacity = 0, 80);
+  canvas.toBlob(b => saveBlob(b, 'jinnycam-' + Date.now() + '.jpg', 'image/jpeg'), 'image/jpeg', 0.92);
+}
+
+// ---- video ----
+function pickMime() {
+  const t = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  return t.find(x => window.MediaRecorder && MediaRecorder.isTypeSupported(x)) || '';
+}
+function tick() {
+  const s = Math.floor((Date.now() - recStart) / 1000);
+  $('rectime').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+function setRecUI(on) {
+  shutter.classList.toggle('rec', on);
+  ['orient', 'flip', 'mPhoto', 'mVideo'].forEach(id => $(id).disabled = on);
+}
+function startRec() {
+  if (!window.MediaRecorder || !video.videoWidth) { toast('Video is not supported on this browser'); return; }
+  const W = orientation === 'portrait' ? 720 : 960, H = orientation === 'portrait' ? 960 : 720;
+  canvas.width = W; canvas.height = H;
+  renderLook(W, H);
+  const out = canvas.captureStream(30);
+  stream.getAudioTracks().forEach(t => out.addTrack(t));
+  recMime = pickMime(); chunks = [];
+  try { recorder = new MediaRecorder(out, recMime ? { mimeType: recMime, videoBitsPerSecond: 4000000 } : {}); }
+  catch (e) { toast('Video is not supported on this browser'); return; }
+  recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  recorder.onstop = finishRec;
+  recorder.start();
+  recording = true; setRecUI(true);
+  const loop = () => { if (!recording) return; renderLook(W, H); rafId = requestAnimationFrame(loop); };
+  loop();
+  recStart = Date.now(); $('rectime').style.display = 'block'; tick(); timerId = setInterval(tick, 250);
+}
+function stopRec() {
+  recording = false;
+  cancelAnimationFrame(rafId); clearInterval(timerId);
+  $('rectime').style.display = 'none';
+  setRecUI(false);
+  if (recorder && recorder.state !== 'inactive') recorder.stop();
+}
+function finishRec() {
+  const type = (recorder && recorder.mimeType) || recMime || 'video/mp4';
+  const ext = type.includes('mp4') ? 'mp4' : 'webm';
+  const blob = new Blob(chunks, { type });
+  saveBlob(blob, 'jinnycam-' + Date.now() + '.' + ext, type.split(';')[0]);
+}
+
+// ---- buttons ----
+shutter.onclick = () => {
+  if (mode === 'photo') capture();
+  else if (recording) stopRec();
+  else startRec();
+};
+function setMode(m) {
+  if (recording || m === mode) return;
+  mode = m;
+  $('mPhoto').classList.toggle('on', m === 'photo');
+  $('mVideo').classList.toggle('on', m === 'video');
+  shutter.classList.toggle('video', m === 'video');
+  startCamera();
+}
+$('mPhoto').onclick = () => setMode('photo');
+$('mVideo').onclick = () => setMode('video');
+$('orient').onclick = (e) => {
+  if (recording) return;
+  orientation = orientation === 'portrait' ? 'landscape' : 'portrait';
+  frame.className = orientation;
+  e.target.textContent = orientation.toUpperCase();
+};
+$('flip').onclick = () => { if (recording) return; facing = facing === 'user' ? 'environment' : 'user'; startCamera(); };
+$('gridBtn').onclick = () => {
+  const on = !$('grid').classList.contains('on');
+  $('grid').classList.toggle('on', on);
+  $('gridBtn').classList.toggle('on', on);
+};
+
+$('stamp').textContent = dateText();
 startCamera();
 </script>
 </body>
