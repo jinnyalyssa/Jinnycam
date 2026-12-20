@@ -16,6 +16,7 @@
   #frame.portrait { aspect-ratio: 3 / 4; height: 100%; max-width: 100%; }
   #frame.landscape { aspect-ratio: 4 / 3; width: 100%; max-height: 100%; }
   video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #look { position: absolute; inset: 0; pointer-events: none; }
   #stamp { position: absolute; bottom: 3%; right: 4%; font-size: 1.8vmin; letter-spacing: 0.28em;
     color: #fff; text-shadow: 0 0 2px rgba(0,0,0,.4); pointer-events: none; }
   #grid { position: absolute; inset: 0; pointer-events: none; display: none; }
@@ -25,8 +26,8 @@
   #grid .h { left: 0; right: 0; height: 1px; }
   #grid .cx { left: 50%; top: 50%; width: 18px; height: 1px; transform: translate(-50%,-50%); background: rgba(255,255,255,.9); }
   #grid .cy { left: 50%; top: 50%; width: 1px; height: 18px; transform: translate(-50%,-50%); background: rgba(255,255,255,.9); }
-  .tool { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); left: 12px; z-index: 5;
-    padding: 6px 10px; font-size: 10px; letter-spacing: .1em; border-radius: 999px;
+  #tools { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); left: 12px; z-index: 5; display: flex; gap: 8px; }
+  .tool { padding: 6px 10px; font-size: 10px; letter-spacing: .1em; border-radius: 999px;
     border: 1px solid rgba(255,255,255,.5); background: rgba(0,0,0,.45); color: #fff; }
   .tool.on { background: #fff; color: #000; }
   #rectime { position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: 12px; z-index: 5; display: none;
@@ -59,11 +60,15 @@
 <body>
 <div id="app">
   <div id="stage">
-    <button class="tool on" id="gridBtn">GRID</button>
+    <div id="tools">
+      <button class="tool" id="gridBtn">GRID</button>
+      <button class="tool" id="dateBtn">DATE</button>
+    </div>
     <div id="rectime">0:00</div>
     <div id="frame" class="portrait">
       <video id="video" autoplay playsinline muted></video>
-      <div id="grid" class="on">
+      <div id="look"></div>
+      <div id="grid">
         <i class="v" style="left:33.333%"></i><i class="v" style="left:66.666%"></i>
         <i class="h" style="top:33.333%"></i><i class="h" style="top:66.666%"></i>
         <i class="cx"></i><i class="cy"></i>
@@ -97,17 +102,27 @@ const tctx = tmp.getContext('2d');
 let facing = 'environment', orientation = 'portrait', mode = 'photo', stream = null;
 let recording = false, recorder = null, chunks = [], recMime = '', rafId = 0, timerId = 0, recStart = 0;
 
+// Remember the grid and date switches between visits.
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v === '1'; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v ? '1' : '0'); } catch (e) {} }
+};
+let showDate = store.get('date', true), showGrid = store.get('grid', true);
+
 // Each filter: css string (used for the live preview and converted to pixel maths for saving),
-// plus optional extras (grain, vignette, tint, lift, soften).
-// The first is the early 2000s digicam look; the rest are Fujifilm-style.
+// plus optional extras (grain, vignette, tint, lift = faded blacks, soften).
+// DIGICAM is the early 2000s look, then Fujifilm-style looks, then three based on reference photos.
 const FILTERS = [
   { name: 'DIGICAM',        css: 'contrast(1.08) saturate(1.12) brightness(1.05) sepia(.06)', grain: .10, vignette: .18, soft: .4 },
-  { name: 'VELVIA',         css: 'contrast(1.25) saturate(1.85) brightness(1.04) hue-rotate(-4deg)', grain: .05, vignette: .14, soft: .15 },
   { name: 'PROVIA',         css: 'contrast(1.08) saturate(1.1) brightness(1.04)', grain: .05, vignette: .10, soft: .15 },
   { name: 'CLASSIC CHROME', css: 'contrast(1.12) saturate(.68) brightness(1.02) sepia(.14) hue-rotate(-6deg)', grain: .10, vignette: .22, soft: .3, tint: 'rgba(30,60,80,.06)' },
   { name: 'SUPERIA',        css: 'contrast(1.08) saturate(1.2) sepia(.22) hue-rotate(-10deg) brightness(1.05)', grain: .13, vignette: .2, soft: .35, tint: 'rgba(40,160,110,.05)' },
-  { name: 'ACROS',          css: 'grayscale(1) contrast(1.35) brightness(1.03)', grain: .17, vignette: .25, soft: .2 },
-  { name: 'BOOTH',          css: 'grayscale(.85) contrast(1.45) brightness(1.12) sepia(.18)', grain: .2, vignette: .32, soft: .6, flashHot: true }
+  // golden hour, sun-kissed skin, soft contrast
+  { name: 'SUNLIT',         css: 'contrast(.98) saturate(1.12) brightness(1.08) sepia(.18) hue-rotate(-8deg)', grain: .06, vignette: .12, soft: .35, lift: .03, tint: 'rgba(255,170,80,.08)' },
+  // pale, faded blacks, peachy tones, strong grain
+  { name: 'PASTEL',         css: 'contrast(.88) saturate(.85) brightness(1.1) sepia(.08) hue-rotate(-6deg)', grain: .2, vignette: .10, soft: .4, lift: .08, tint: 'rgba(235,160,150,.07)' },
+  // warm brown, muted, moody, light grain
+  { name: 'COFFEE',         css: 'contrast(1.05) saturate(.7) brightness(1) sepia(.3) hue-rotate(-12deg)', grain: .05, vignette: .28, soft: .35, lift: .02, tint: 'rgba(110,60,30,.10)' }
 ];
 let current = 0;
 
@@ -152,7 +167,15 @@ FILTERS.forEach((f, i) => {
   filtersEl.appendChild(b);
 });
 
-function applyPreview() { video.style.filter = FILTERS[current].css; }
+// Live preview: colour filter on the video, plus tint, faded blacks and vignette on top.
+function applyPreview() {
+  const f = FILTERS[current];
+  video.style.filter = f.css;
+  const layers = ['radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,' + (f.vignette || 0) + ') 135%)'];
+  if (f.tint) layers.push('linear-gradient(' + f.tint + ',' + f.tint + ')');
+  if (f.lift) { const l = 'rgba(255,255,255,' + f.lift + ')'; layers.push('linear-gradient(' + l + ',' + l + ')'); }
+  $('look').style.background = layers.join(',');
+}
 
 function dateText() {
   const d = new Date();
@@ -221,26 +244,21 @@ function renderLook(W, H) {
   g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,' + (f.vignette || 0) + ')');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 
-  // on-camera flash look for the booth filter: bright centre, hard falloff
-  if (f.flashHot) {
-    const fg = ctx.createRadialGradient(W/2, H*.45, 0, W/2, H*.45, Math.max(W,H)*.6);
-    fg.addColorStop(0, 'rgba(255,255,255,.18)'); fg.addColorStop(1, 'rgba(0,0,0,.25)');
-    ctx.fillStyle = fg; ctx.fillRect(0, 0, W, H);
+  // date stamp: small, white, wide letter spacing, bottom right (only when DATE is on)
+  if (showDate) {
+    const size = Math.round(Math.min(W, H) * 0.018), sp = size * 0.28;
+    ctx.save();
+    ctx.font = size + 'px Helvetica, "Helvetica Neue", Arial, sans-serif';
+    ctx.fillStyle = '#fff';
+    ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 2;
+    ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    const chars = [...dateText()], ws = chars.map(ch => ctx.measureText(ch).width);
+    const total = ws.reduce((a, b) => a + b, 0) + sp * (chars.length - 1);
+    let x = W - W * 0.04 - total;
+    const y = H - H * 0.03;
+    chars.forEach((ch, i) => { ctx.fillText(ch, x, y); x += ws[i] + sp; });
+    ctx.restore();
   }
-
-  // date stamp: small, white, wide letter spacing, bottom right
-  const size = Math.round(Math.min(W, H) * 0.018), sp = size * 0.28;
-  ctx.save();
-  ctx.font = size + 'px Helvetica, "Helvetica Neue", Arial, sans-serif';
-  ctx.fillStyle = '#fff';
-  ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 2;
-  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-  const chars = [...dateText()], ws = chars.map(ch => ctx.measureText(ch).width);
-  const total = ws.reduce((a, b) => a + b, 0) + sp * (chars.length - 1);
-  let x = W - W * 0.04 - total;
-  const y = H - H * 0.03;
-  chars.forEach((ch, i) => { ctx.fillText(ch, x, y); x += ws[i] + sp; });
-  ctx.restore();
 }
 
 async function saveBlob(blob, name, type) {
@@ -336,13 +354,18 @@ $('orient').onclick = (e) => {
   e.target.textContent = orientation.toUpperCase();
 };
 $('flip').onclick = () => { if (recording) return; facing = facing === 'user' ? 'environment' : 'user'; startCamera(); };
-$('gridBtn').onclick = () => {
-  const on = !$('grid').classList.contains('on');
-  $('grid').classList.toggle('on', on);
-  $('gridBtn').classList.toggle('on', on);
-};
+
+function applySettings() {
+  $('grid').classList.toggle('on', showGrid);
+  $('gridBtn').classList.toggle('on', showGrid);
+  $('stamp').style.display = showDate ? 'block' : 'none';
+  $('dateBtn').classList.toggle('on', showDate);
+}
+$('gridBtn').onclick = () => { showGrid = !showGrid; store.set('grid', showGrid); applySettings(); };
+$('dateBtn').onclick = () => { showDate = !showDate; store.set('date', showDate); applySettings(); };
 
 $('stamp').textContent = dateText();
+applySettings();
 startCamera();
 </script>
 </body>
